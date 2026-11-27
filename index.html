@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel de Monitoramento - CEPLAC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root { --bg-main:#f8f6f0; --card-bg:#fff; --primary:#1b4d3e; --primary-light:#2d6a4f; --text-dark:#2b2b2b; --text-muted:#6c757d; --border-color:#e5e0d8; --tag-cobes:#2d6a4f; --tag-copam:#1d3557; --tag-corom:#9a031e; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:'Inter',sans-serif; }
+    body { background-color:var(--bg-main); color:var(--text-dark); padding:24px; overflow-x:hidden; }
+    .dashboard-container { max-width:1300px; margin:0 auto; display:flex; flex-direction:column; gap:20px; overflow-x:hidden; }
+    .filter-bar { background-color:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:16px 20px; display:flex; flex-wrap:wrap; align-items:center; gap:16px; box-shadow:0 2px 4px rgba(0,0,0,0.02); }
+    .filter-group { display:flex; flex-direction:column; gap:4px; flex:1; min-width:150px; }
+    .filter-group label { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); letter-spacing:0.5px; }
+    .filter-group select { padding:8px 12px; border:1px solid var(--border-color); border-radius:6px; background-color:#fff; font-size:13px; outline:none; cursor:pointer; }
+    .btn-reset { padding:8px 16px; background-color:transparent; border:1px solid var(--border-color); border-radius:6px; font-size:13px; cursor:pointer; align-self:flex-end; color:var(--text-muted); }
+    .btn-reset:hover { background-color:#f0ece1; }
+    .kpi-row { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+    @media (max-width:600px) { .kpi-row { grid-template-columns:1fr; } }
+
+    /* ===== Card Consolidado ===== */
+    .consolidado-card { background-color:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:18px; box-shadow:0 2px 4px rgba(0,0,0,0.02); margin-top:14px; }
+    .consolidado-card .consolidado-titulo { font-size:14px; font-weight:700; color:var(--primary); margin-bottom:2px; display:flex; align-items:center; gap:6px; }
+    .consolidado-card .consolidado-sub { font-size:11px; color:var(--text-muted); margin-bottom:12px; }
+    .consolidado-bloco-titulo { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin:14px 0 6px; padding-bottom:4px; border-bottom:1px solid var(--border-color); }
+    .consolidado-bloco-titulo:first-of-type { margin-top:0; }
+    table.tabela-consolidado-card { width:100%; min-width:480px; border-collapse:collapse; font-size:12px; }
+    .tabela-consolidado-scroll { overflow-x:auto; }
+    table.tabela-consolidado-card thead th { background:#12332a; color:#fff; font-size:9.5px; text-transform:uppercase; padding:7px 8px; text-align:center; }
+    table.tabela-consolidado-card thead th:first-child { text-align:left; }
+    table.tabela-consolidado-card tbody td { padding:7px 8px; border-bottom:1px solid var(--border-color); text-align:center; }
+    table.tabela-consolidado-card tbody td:first-child { text-align:left; font-weight:600; }
+    table.tabela-consolidado-card tbody tr.total-row-card { background:#f0ece1; font-weight:700; }
+    .status-badge-ok { color:#1e7d32; font-weight:600; font-size:11px; }
+    .status-badge-vazio { color:var(--text-muted); font-weight:600; font-size:11px; }
+    .mapa-destaque { background:#fff; border:1px solid #e5e0d8; border-radius:8px; padding:14px; }
+    .mapa-destaque #mapa-painel { height:300px; width:100%; max-width:100%; border-radius:6px; overflow:hidden; }
+    #mapa-painel { overflow:hidden; max-width:100%; }
+    .kpi-card { background-color:var(--card-bg); border:1px solid var(--border-color); border-left:4px solid var(--primary); border-radius:8px; padding:16px; box-shadow:0 2px 4px rgba(0,0,0,0.02); position:relative; }
+    .kpi-icon { position:absolute; top:14px; right:14px; font-size:18px; opacity:.55; }
+    .kpi-progresso { margin-top:8px; }
+    .kpi-progresso .barra-fundo-mini { background:#e5e0d8; height:6px; border-radius:3px; overflow:hidden; }
+    .kpi-progresso .barra-preenchida-mini { background: var(--primary); height:100%; border-radius:3px; }
+    .kpi-progresso .barra-preenchida-mini.acima { background:#d97706; }
+    .kpi-progresso .pct-mini { font-size:10px; font-weight:700; color: var(--text-muted); margin-top:3px; }
+    .kpi-progresso .pct-mini b { color: var(--primary); }
+    .kpi-c1 { border-left-color:#1b4d3e; } .kpi-c2 { border-left-color:#2d6a4f; } .kpi-c3 { border-left-color:#1565c0; }
+    .kpi-c4 { border-left-color:#0d47a1; } .kpi-c5 { border-left-color:#e09f3e; } .kpi-c6 { border-left-color:#9a031e; }
+    .kpi-value { font-size:26px; font-weight:700; color:var(--text-dark); line-height:1.2; }
+    .kpi-label { font-size:11px; font-weight:600; text-transform:uppercase; color:var(--text-muted); margin-top:4px; }
+    .program-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-top:10px; }
+    @media (max-width:700px) { .program-tabs { grid-template-columns:1fr; } }
+    .tab-btn {
+      background-color:var(--card-bg); border:1px solid var(--border-color); border-top:4px solid var(--border-color);
+      padding:16px; font-weight:700; font-size:15px; color:var(--text-dark); cursor:pointer; border-radius:8px;
+      transition:all 0.2s; box-shadow:0 2px 4px rgba(0,0,0,0.02); text-align:left; display:flex; flex-direction:column; gap:6px;
+    }
+    .tab-btn:hover { box-shadow:0 4px 10px rgba(0,0,0,0.06); transform:translateY(-1px); }
+    .tab-btn.active { border-top-color:var(--primary); background-color:#f6faf7; }
+    .tab-btn .tab-card-sub { font-size:11px; font-weight:400; color:var(--text-muted); }
+    .tab-badge { font-size:10px; background-color:var(--primary); color:#fff; padding:3px 9px; border-radius:10px; align-self:flex-start; font-weight:700; }
+    .program-section { display:none; }
+    .program-section.active { display:block; }
+    .section-title { font-size:18px; font-weight:700; color:var(--text-dark); margin-bottom:4px; }
+    .section-subtitle { font-size:12px; color:var(--text-muted); margin-bottom:16px; }
+    .regionals-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; margin-bottom:20px; }
+    .regional-card { background-color:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:16px; box-shadow:0 2px 4px rgba(0,0,0,0.02); position:relative; }
+    .regional-card.cobes { border-top:4px solid var(--tag-cobes); }
+    .regional-card.copam { border-top:4px solid var(--tag-copam); }
+    .regional-card.corom { border-top:4px solid var(--tag-corom); }
+    .regional-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; }
+    .regional-name { font-size:16px; font-weight:700; }
+    .bioma-tag { font-size:10px; font-weight:700; padding:3px 8px; border-radius:12px; text-transform:uppercase; }
+    .tag-mata { background-color:#e8f5e9; color:#2e7d32; }
+    .tag-amazonia { background-color:#e3f2fd; color:#1565c0; }
+    .tag-misto { background-color:#ffebee; color:#c62828; }
+    .regional-location { font-size:12px; color:var(--text-muted); margin-bottom:16px; }
+    .metrics-row { display:flex; gap:12px; margin-bottom:12px; }
+    .metric-box { flex:1; background-color:#fbf9f5; border:1px solid var(--border-color); border-radius:6px; padding:12px; text-align:center; }
+    .metric-box .val { font-size:20px; font-weight:700; }
+    .metric-box .lbl { font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-top:2px; }
+    .progress-bar-container { background-color:#e5e0d8; height:6px; border-radius:3px; overflow:hidden; margin-top:8px; }
+    .progress-bar-fill { background-color:var(--primary); height:100%; width:0%; transition:width 0.3s ease; }
+    .regional-footer { display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted); margin-top:6px; }
+    .charts-row { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+    @media (max-width:700px) { .charts-row { grid-template-columns:1fr; } }
+    .panel-box { background-color:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; padding:20px; box-shadow:0 2px 4px rgba(0,0,0,0.02); }
+    .panel-box-title { font-size:14px; font-weight:700; margin-bottom:16px; }
+    .chart-container { position:relative; height:240px; width:100%; }
+    .collapsible-container { background-color:var(--card-bg); border:1px solid var(--border-color); border-radius:8px; overflow:hidden; box-shadow:0 2px 4px rgba(0,0,0,0.02); }
+    .collapsible-header { padding:16px 20px; background-color:var(--card-bg); cursor:pointer; display:flex; justify-content:space-between; align-items:center; user-select:none; transition:background-color 0.2s; }
+    .collapsible-header:hover { background-color:#f8f6f0; }
+    .collapsible-title { font-size:14px; font-weight:700; color:var(--text-dark); text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:8px; }
+    .toggle-icon { font-size:14px; transition:transform 0.3s ease; font-weight:bold; color:var(--primary); }
+    .collapsible-content { max-height:0; overflow:hidden; transition:max-height 0.4s ease-out; border-top:1px solid transparent; }
+    .collapsible-container.active .collapsible-content { max-height:600px; border-top-color:var(--border-color); }
+    .collapsible-container.active .toggle-icon { transform:rotate(180deg); }
+    .table-responsive { width:100%; overflow-x:auto; padding:0; }
+    .custom-table { width:100%; border-collapse:collapse; font-size:13px; text-align:left; }
+    .custom-table thead tr { background-color:#1b4d3e; color:#ffffff; }
+    .custom-table th { padding:12px 16px; font-weight:600; font-size:11px; text-transform:uppercase; letter-spacing:0.5px; }
+    .custom-table td { padding:14px 16px; border-bottom:1px solid var(--border-color); color:var(--text-dark); }
+    .custom-table tbody tr:hover { background-color:#fcfbfa; }
+    .custom-table tr.total-row { background-color:#f0ece1; font-weight:700; }
+    .badge-uf { background-color:#e2ded0; color:#2b2b2b; padding:3px 8px; border-radius:4px; font-weight:600; font-size:11px; }
+  </style>
+</head>
+<body>
+  <div class="dashboard-container">
+    <div class="filter-bar">
+      <div class="filter-group">
+        <label for="f-ano">ANO:</label>
+        <select id="f-ano" onchange="aplicarFiltros()">
+          <option value="2026" selected>2026</option>
+          <option value="2025">2025</option>
+          <option value="todos">Todos os Anos</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-bioma">BIOMA:</label>
+        <select id="f-bioma" onchange="aplicarFiltros()">
+          <option value="todos" selected>Todos os Biomas</option>
+          <option value="Mata Atlântica">Mata Atlântica</option>
+          <option value="Floresta Amazônica">Floresta Amazônica</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-programa">PROGRAMA:</label>
+        <select id="f-programa" onchange="alterarProgramaPeloFiltro()">
+          <option value="1144">Programa 1144 (ATER)</option>
+          <option value="2303">Programa 2303 (Pesquisa)</option>
+          <option value="todos" selected>Consolidado / Ambos</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-uf">UF (preenche a Unidade sozinho):</label>
+        <select id="f-uf" onchange="aoSelecionarUFRapidaPainel()">
+          <option value="todos" selected>Todas</option>
+          <option value="BA">BA</option>
+          <option value="ES">ES</option>
+          <option value="PA">PA</option>
+          <option value="AM">AM</option>
+          <option value="RO">RO</option>
+          <option value="MT">MT</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="f-regional">UNIDADE / REGIONAL:</label>
+        <select id="f-regional" onchange="aplicarFiltros()">
+          <option value="todos" selected>Todas as Unidades</option>
+          <option value="COBES">COBES (BA/ES)</option>
+          <option value="COPAM">COPAM (PA/AM)</option>
+          <option value="COROM">COROM (RO/MT)</option>
+        </select>
+      </div>
+      <button class="btn-reset" onclick="limparFiltros()">Limpar Filtros</button>
+    </div>
+
+    <div id="data-status" style="font-size:11px; color:var(--text-muted); padding:0 4px;">Carregando dados da planilha...</div>
+
+    <div class="kpi-row">
+      <div class="kpi-card kpi-c1"><div class="kpi-icon">📅</div><div class="kpi-value" id="kpi-evt-top">0</div><div class="kpi-label">Eventos Realizados (Presencial)</div><div class="kpi-progresso" id="kpi-evt-progresso"></div></div>
+      <div class="kpi-card kpi-c2"><div class="kpi-icon">👥</div><div class="kpi-value" id="kpi-prod-top">0</div><div class="kpi-label">Produtores Atendidos (Presencial)</div><div class="kpi-progresso" id="kpi-prod-progresso"></div></div>
+      <div class="kpi-card kpi-c3"><div class="kpi-icon">🔬</div><div class="kpi-value" id="kpi-tech-cobes-top">0</div><div class="kpi-label">Tecnologias Realizadas (COBES)</div><div class="kpi-progresso" id="kpi-tech-cobes-progresso"></div></div>
+      <div class="kpi-card kpi-c4"><div class="kpi-icon">🧪</div><div class="kpi-value" id="kpi-tech-copam-top">0</div><div class="kpi-label">Tecnologias Desenvolvidas (COPAM)</div><div class="kpi-progresso" id="kpi-tech-copam-progresso"></div></div>
+      <div class="kpi-card kpi-c5"><div class="kpi-icon">🌎</div><div class="kpi-value" id="kpi-biomas-top">3</div><div class="kpi-label">Biomas Cobertos</div></div>
+      <div class="kpi-card kpi-c6"><div class="kpi-icon">📍</div><div class="kpi-value" id="kpi-estados-top">6</div><div class="kpi-label">Estados Atendidos</div></div>
+    </div>
+
+    <div class="consolidado-card">
+      <div class="consolidado-titulo">📊 Consolidado — Programas 1144 e 2303 por Regional</div>
+      <div class="consolidado-sub">Dados realizados (fonte: PAINEL_DADOS, conferido célula a célula) — período <span id="consolidado-periodo">2026-1</span></div>
+
+      <div class="consolidado-bloco-titulo">Programa 1144 — ATER/Difusão</div>
+      <div class="tabela-consolidado-scroll"><table class="tabela-consolidado-card">
+        <thead><tr><th>Regional</th><th>UF</th><th>Bioma</th><th>Eventos Real.</th><th>Produtores Real.</th><th>Status</th></tr></thead>
+        <tbody id="consolidado-corpo-1144"></tbody>
+      </table></div>
+
+      <div class="consolidado-bloco-titulo">Programa 2303 — Pesquisa e Inovação</div>
+      <div class="tabela-consolidado-scroll"><table class="tabela-consolidado-card">
+        <thead><tr><th>Regional</th><th>UF</th><th>Bioma</th><th>Tec. Trabalhadas</th><th>Tec. Desenvolvidas</th><th>Status</th></tr></thead>
+        <tbody id="consolidado-corpo-2303"></tbody>
+      </table></div>
+    </div>
+
+    <div class="program-tabs">
+      <button class="tab-btn active" id="btn-tab-1144" onclick="selecionarAba('1144')">
+        Programa 1144
+        <span class="tab-badge">ATER/Difusão</span>
+        <span class="tab-card-sub">Eventos e produtores atendidos</span>
+      </button>
+      <button class="tab-btn" id="btn-tab-2303" onclick="selecionarAba('2303')">
+        Programa 2303
+        <span class="tab-badge" style="background:#555;">Pesquisa</span>
+        <span class="tab-card-sub">Tecnologias trabalhadas e desenvolvidas</span>
+      </button>
+      <button class="tab-btn" id="btn-tab-todos" onclick="selecionarAba('todos')">
+        Consolidado / Ambos
+        <span class="tab-badge" style="background:#e09f3e;">Visão geral</span>
+        <span class="tab-card-sub">1144 + 2303 juntos</span>
+      </button>
+    </div>
+
+    <div id="banner-aba-ativa" style="display:none; background:#eef4f0; border:1px solid #cfe0d5; color:#1b4d3e; font-size:12px; font-weight:600; padding:8px 12px; border-radius:6px; margin-bottom:12px;"></div>
+
+    <div id="sec-1144" class="program-section active">
+      <div class="section-title">Programa 1144 — ATER / Difusão de Tecnologia</div>
+      <div class="section-subtitle">Programa 1144 · Entrega 0348 · Indicador 12637 · Biomas: Mata Atlântica e Floresta Amazônica</div>
+      <div class="regionals-grid">
+        <div class="regional-card cobes" id="card-cobes-1144">
+          <div class="regional-header"><span class="regional-name">COBES 🔍</span><span class="bioma-tag tag-mata">Mata Atlântica</span></div>
+          <div class="regional-location">Bahia · Espírito Santo</div>
+          <div class="metrics-row">
+            <div class="metric-box"><div class="val" id="val-evt-cobes">—</div><div class="lbl">Eventos</div></div>
+            <div class="metric-box"><div class="val" id="val-prod-cobes">0</div><div class="lbl">Produtores</div></div>
+          </div>
+          <div style="font-size:10px; color:var(--text-muted); margin-top:8px;">% da referência 2025</div>
+          <div class="progress-bar-container"><div class="progress-bar-fill" id="prog-cobes" style="width: 0%;"></div></div>
+          <div class="regional-footer"><span>Ref. 2025: <span id="ref-cobes-2025">—</span></span><span id="pct-cobes">—</span></div>
+        </div>
+        <div class="regional-card copam" id="card-copam-1144">
+          <div class="regional-header"><span class="regional-name">COPAM 🔍</span><span class="bioma-tag tag-amazonia">Floresta Amazônica</span></div>
+          <div class="regional-location">Pará · Amazonas</div>
+          <div class="metrics-row">
+            <div class="metric-box"><div class="val" id="val-evt-copam">0</div><div class="lbl">Eventos</div></div>
+            <div class="metric-box"><div class="val" id="val-prod-copam">0</div><div class="lbl">Produtores</div></div>
+          </div>
+          <div style="font-size:10px; color:var(--text-muted); margin-top:8px;">% da meta PPA 2024/27</div>
+          <div class="progress-bar-container"><div class="progress-bar-fill" id="prog-copam" style="width: 0%;"></div></div>
+          <div class="regional-footer"><span>Meta PPA 2024/27: <span id="meta-copam">—</span></span><span id="pct-copam">—</span></div>
+        </div>
+        <div class="regional-card corom" id="card-corom-1144">
+          <div class="regional-header"><span class="regional-name">COROM 🔍</span><span class="bioma-tag tag-misto">F.Amaz/Cerrado</span></div>
+          <div class="regional-location">Rondônia · Mato Grosso</div>
+          <div class="metrics-row">
+            <div class="metric-box"><div class="val" id="val-evt-corom">0</div><div class="lbl">Eventos</div></div>
+            <div class="metric-box"><div class="val" id="val-prod-corom">0</div><div class="lbl">Produtores</div></div>
+          </div>
+          <div class="progress-bar-container"><div class="progress-bar-fill" id="prog-corom" style="width: 0%;"></div></div>
+          <div class="regional-footer"><span>1º semestre 2026</span><span>sem. 1</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="sec-2303" class="program-section">
+      <div class="section-title">Programa 2303 — Pesquisa e Desenvolvimento Agrícola</div>
+      <div class="section-subtitle">Programa 2303 · Tecnologias e Inovações para a Cacaultura</div>
+      <div class="regionals-grid">
+        <div class="regional-card cobes" id="card-cobes-2303">
+          <div class="regional-header"><span class="regional-name">COBES (Pesquisa)</span><span class="bioma-tag tag-mata">Mata Atlântica</span></div>
+          <div class="regional-location">CEPEC / Centro de Pesquisas</div>
+          <div class="metrics-row"><div class="metric-box"><div class="val" id="val-tech-cobes">0</div><div class="lbl">Tecnologias Realizadas</div></div></div>
+        </div>
+        <div class="regional-card copam" id="card-copam-2303">
+          <div class="regional-header"><span class="regional-name">COPAM (Pesquisa)</span><span class="bioma-tag tag-amazonia">Floresta Amazônica</span></div>
+          <div class="regional-location">CPEC / Centro de Pesquisas</div>
+          <div class="metrics-row"><div class="metric-box"><div class="val" id="val-tech-copam">0</div><div class="lbl">Tecnologias Desenvolvidas</div></div></div>
+        </div>
+        <div class="regional-card corom" id="card-corom-2303">
+          <div class="regional-header"><span class="regional-name">COROM (Pesquisa)</span><span class="bioma-tag tag-misto">F.Amaz/Cerrado</span></div>
+          <div class="regional-location">Rondônia · Mato Grosso</div>
+          <div class="metrics-row"><div class="metric-box"><div class="val" id="val-tech-corom">—</div><div class="lbl">Tecnologias Desenvolvidas</div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="charts-row">
+      <div class="panel-box">
+        <div class="panel-box-title">Proporção por Programa (Pizza)</div>
+        <div class="chart-container"><canvas id="chartProgramas" role="img" aria-label="Gráfico de pizza com a proporção entre produtores atendidos no Programa 1144 e tecnologias do Programa 2303"></canvas></div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-box-title">Mapa Regional</div>
+        <div id="mapa-painel" style="height:100%; min-height:200px; border-radius:6px;"></div>
+        <div style="display:flex; gap:10px; font-size:9px; color:var(--text-muted); margin-top:8px; flex-wrap:wrap;">
+          <span><span style="width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:4px;background:#a5d6a7;"></span>Fora do filtro</span>
+          <span><span style="width:9px;height:9px;border-radius:3px;display:inline-block;margin-right:4px;background:#f39c12;"></span>UF filtrada</span>
+        </div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-box-title">Produtores: Realizado × Meta PPA 2024/27</div>
+        <div class="chart-container"><canvas id="chartMetaPPA" role="img" aria-label="Gráfico de barras horizontais comparando produtores realizados com a meta do PPA, por regional"></canvas></div>
+      </div>
+      <div class="panel-box">
+        <div class="panel-box-title">2025 × 2026 — Produtores Presenciais</div>
+        <div class="chart-container"><canvas id="chartComparativoAno" role="img" aria-label="Gráfico de barras comparando produtores presenciais atendidos em 2025 e no parcial de 2026, por regional"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ===== DETALHAMENTO COMPLETO — todos os lançamentos individuais, linha a linha =====
+         Lê LOG_1144_CSV_URL / LOG_2303_CSV_URL. Tem filtros PRÓPRIOS (Período, Programa,
+         Regional, UF), independentes da barra de filtros do topo, além da busca em tempo
+         real por qualquer coluna. -->
+    <div class="collapsible-container" id="collapsible-detalhe">
+      <div class="collapsible-header" onclick="toggleDetalhe()">
+        <span class="collapsible-title">📋 DETALHAMENTO COMPLETO — TODOS OS LANÇAMENTOS <span id="detalhe-contagem" style="font-weight:400; text-transform:none; color:var(--text-muted); margin-left:6px;"></span></span>
+        <span class="toggle-icon">▼</span>
+      </div>
+      <div class="collapsible-content" style="max-height:1200px;">
+        <div style="padding:12px 16px 0; display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;">
+          <div>
+            <label style="display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:3px;">Período</label>
+            <select id="detalhe-f-periodo" onchange="renderDetalhado()" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:6px; font-size:12px;">
+              <option value="todos">Todos</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:3px;">Programa</label>
+            <select id="detalhe-f-programa" onchange="renderDetalhado()" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:6px; font-size:12px;">
+              <option value="todos">Todos</option>
+              <option value="1144">1144 (ATER)</option>
+              <option value="2303">2303 (Pesquisa)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:3px;">Regional</label>
+            <select id="detalhe-f-regional" onchange="renderDetalhado()" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:6px; font-size:12px;">
+              <option value="todos">Todas</option>
+              <option value="COBES">COBES</option>
+              <option value="COPAM">COPAM</option>
+              <option value="COROM">COROM</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:10px; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:3px;">UF</label>
+            <select id="detalhe-f-uf" onchange="renderDetalhado()" style="padding:7px 10px; border:1px solid var(--border-color); border-radius:6px; font-size:12px;">
+              <option value="todos">Todas</option>
+              <option value="BA">BA</option><option value="ES">ES</option>
+              <option value="PA">PA</option><option value="AM">AM</option>
+              <option value="RO">RO</option><option value="MT">MT</option>
+            </select>
+          </div>
+          <button onclick="limparFiltrosDetalhe()" style="padding:7px 14px; background:transparent; border:1px solid var(--border-color); border-radius:6px; font-size:12px; color:var(--text-muted); cursor:pointer;">Limpar</button>
+        </div>
+        <div style="padding:10px 16px 0;">
+          <input type="search" id="busca-detalhe" placeholder="Buscar por item, responsável, data, UF, observação..." oninput="renderDetalhado()" style="width:100%; padding:8px 10px; border:1px solid var(--border-color); border-radius:6px; font-size:13px;">
+        </div>
+        <div class="table-responsive" style="max-height:65vh; overflow-y:auto; margin-top:8px;">
+          <table class="custom-table">
+            <thead><tr><th>Data</th><th>Programa</th><th>Regional</th><th>UF</th><th>Item</th><th>Tipo</th><th>Qtd</th><th>Responsável / Obs.</th></tr></thead>
+            <tbody id="detalhe-corpo"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const GEO_CEPLAC = {"BA": {"type": "Feature", "properties": {"sigla": "BA", "name": "Bahia"}, "geometry": {"type": "Polygon", "coordinates": [[[-39.288197, -8.562901], [-39.233395, -8.705363], [-38.798427, -8.792369], [-38.670581, -8.974455], [-38.551072, -8.822309], [-38.483023, -9.001073], [-38.295991, -9.02249], [-38.202893, -9.418237], [-37.998505, -9.497317], [-37.99726, -9.916292], [-37.831385, -10.0005], [-37.736156, -10.331607], [-37.858716, -10.426042], [-37.813529, -10.690617], [-38.211549, -10.708731], [-38.229144, -10.915496], [-37.81335, -11.513874], [-37.342503, -11.443448], [-38.049109, -12.634461], [-38.347479, -12.950453], [-38.615855, -12.930842], [-38.96459, -13.283183], [-38.888232, -13.642959], [-38.997504, -13.74407], [-38.927587, -13.938912], [-39.065244, -14.705098], [-38.856339, -15.860115], [-39.212599, -17.168154], [-39.135396, -17.687681], [-39.567193, -18.089973], [-39.670192, -18.348743], [-40.222017, -17.979948], [-40.223543, -17.733587], [-40.623079, -17.405503], [-40.490807, -16.884017], [-40.281248, -16.900711], [-40.275115, -16.573557], [-40.159458, -16.579837], [-39.856434, -16.113361], [-40.230469, -15.80329], [-40.561657, -15.802818], [-40.815248, -15.648014], [-41.330809, -15.744212], [-41.356026, -15.499831], [-41.800314, -15.100642], [-42.091227, -15.186151], [-43.175946, -14.650098], [-43.530985, -14.814849], [-43.883097, -14.652781], [-43.782789, -14.338799], [-44.214657, -14.232851], [-46.076651, -15.264229], [-45.965653, -14.965196], [-46.016355, -14.418867], [-45.906861, -14.352935], [-46.265352, -14.097523], [-46.161537, -13.590492], [-46.242457, -13.429489], [-46.041136, -13.280447], [-46.315491, -13.302738], [-46.322236, -13.097851], [-46.113889, -12.917537], [-46.304358, -12.949443], [-46.279515, -12.584471], [-46.153544, -12.482796], [-46.351964, -12.336976], [-46.397437, -12.039917], [-46.170841, -11.900564], [-46.374156, -11.868178], [-46.314531, -11.631832], [-46.082769, -11.635703], [-46.478886, -11.515971], [-46.616668, -11.289032], [-46.210548, -10.649255], [-45.827299, -10.435545], [-45.602765, -10.107574], [-45.247635, -10.821551], [-44.930806, -10.928339], [-44.577371, -10.626353], [-44.335243, -10.548554], [-44.134086, -10.635817], [-43.661876, -10.003925], [-43.849292, -9.547644], [-43.485058, -9.26488], [-43.278369, -9.424166], [-42.971497, -9.407654], [-42.764775, -9.616339], [-42.24334, -9.28851], [-41.837579, -9.241864], [-41.38196, -8.708455], [-41.113256, -8.703597], [-40.667025, -9.158669], [-40.776329, -9.454027], [-40.622789, -9.482496], [-40.334654, -9.353473], [-40.250327, -9.060099], [-39.957648, -9.048202], [-39.894253, -8.831304], [-39.674206, -8.786663], [-39.690755, -8.661922], [-39.288197, -8.562901]], [[-39.581198, -18.082542], [-39.57204, -18.091149], [-39.573559, -18.080663], [-39.581198, -18.082542]]]}}, "ES": {"type": "Feature", "properties": {"sigla": "ES", "name": "Espírito Santo"}, "geometry": {"type": "MultiPolygon", "coordinates": [[[[-40.723829, -20.841778], [-40.957184, -21.302959], [-41.717586, -21.123331], [-41.711998, -20.871073], [-41.878559, -20.760272], [-41.858371, -20.372478], [-41.756348, -20.206372], [-41.381706, -20.188318], [-41.168069, -19.671731], [-40.948926, -19.472666], [-41.017966, -18.973054], [-41.241972, -18.853949], [-40.916547, -18.814972], [-41.158438, -18.308275], [-41.055643, -18.166124], [-40.771099, -18.155441], [-40.902196, -17.986994], [-40.882317, -17.97007], [-40.70415, -18.022872], [-40.52664, -17.891464], [-39.666461, -18.331853], [-39.688553, -19.305828], [-39.807, -19.64766], [-40.139262, -19.948668], [-40.423668, -20.63522], [-40.460722, -20.623091], [-40.627279, -20.840849], [-40.723829, -20.841778]], [[-40.524447, -20.663454], [-40.528092, -20.668621], [-40.504742, -20.670503], [-40.524447, -20.663454]], [[-40.540506, -20.674362], [-40.519806, -20.690528], [-40.516552, -20.685316], [-40.540506, -20.674362]]], [[[-40.46751, -20.659813], [-40.472407, -20.654176], [-40.464705, -20.652118], [-40.46751, -20.659813]]], [[[-40.724437, -20.846641], [-40.723829, -20.841778], [-40.718565, -20.845484], [-40.724437, -20.846641]]]]}}, "PA": {"type": "Feature", "properties": {"sigla": "PA", "name": "Pará"}, "geometry": {"type": "MultiPolygon", "coordinates": [[[[-47.057276, -0.805873], [-46.979561, -0.777007], [-46.955423, -0.86079], [-46.845166, -0.735447], [-46.745884, -0.920073], [-46.72107, -0.826716], [-46.63769, -0.787938], [-46.674917, -0.975897], [-46.426579, -0.857578], [-46.499647, -0.972936], [-46.42833, -1.065057], [-46.390025, -0.986811], [-46.374938, -1.051964], [-46.305111, -1.083947], [-46.189691, -0.894066], [-46.251867, -0.997336], [-46.272384, -1.171592], [-46.17117, -0.992504], [-46.204924, -1.131187], [-46.172298, -1.155121], [-46.072494, -1.018516], [-46.100304, -1.070623], [-46.097751, -1.195725], [-46.162483, -1.277969], [-46.153206, -1.675556], [-46.32356, -1.765203], [-46.20959, -1.833459], [-46.280222, -2.152558], [-46.431918, -2.239473], [-46.415968, -2.529057], [-46.663524, -2.69385], [-46.575388, -2.841041], [-47.037359, -3.562529], [-47.08769, -3.855094], [-47.581044, -4.519572], [-48.754713, -5.348801], [-48.384303, -5.393838], [-48.137715, -5.60232], [-48.294112, -5.756302], [-48.231193, -5.945764], [-48.431498, -6.176918], [-48.382239, -6.379232], [-48.612713, -6.453351], [-48.664412, -6.662383], [-49.20905, -6.92502], [-49.184836, -7.234789], [-49.383604, -7.543108], [-49.150136, -7.80181], [-49.215405, -8.193821], [-49.591958, -8.839096], [-50.03733, -9.289006], [-50.224346, -9.840752], [-56.753757, -9.405974], [-57.192341, -8.929666], [-57.592418, -8.756092], [-57.642751, -8.213293], [-58.477949, -6.699242], [-58.262031, -6.468555], [-56.46509, -2.422775], [-56.098136, -2.026721], [-56.678565, -2.212225], [-56.734026, -2.021675], [-57.036699, -1.911216], [-57.16439, -1.720534], [-57.392176, -1.722738], [-57.959836, -1.40124], [-58.01703, -1.105819], [-58.162129, -1.229325], [-58.429563, -1.026786], [-58.871545, -0.342665], [-58.894945, 1.228228], [-58.495734, 1.26844], [-58.508204, 1.463278], [-58.321878, 1.597452], [-58.003746, 1.503541], [-57.989467, 1.659704], [-57.537135, 1.70097], [-57.304317, 1.999631], [-57.08611, 2.028142], [-56.790787, 1.852932], [-56.450686, 1.956653], [-55.955976, 1.845104], [-55.90252, 2.041604], [-56.13831, 2.266264], [-55.977581, 2.527837], [-55.384796, 2.418866], [-54.953708, 2.584086], [-54.76262, 2.202624], [-54.744288, 1.776109], [-54.308816, 1.74136], [-54.08598, 1.488609], [-53.42604, 1.243034], [-53.411014, 0.92966], [-53.105819, 0.6843], [-53.174834, 0.382038], [-52.933229, -0.139195], [-52.689648, -0.302593], [-52.639535, -0.584576], [-52.522704, -0.588746], [-52.426566, -1.050463], [-52.099932, -1.226163], [-51.703871, -1.067409], [-51.67874, -0.784922], [-51.2159, -0.11829], [-50.667739, 0.185354], [-50.436091, 0.600423], [-50.156987, 0.70543], [-50.0608, 0.338753], [-49.677186, 0.366293], [-49.396517, 0.016074], [-48.930268, -0.225598], [-48.411823, -0.25691], [-48.472118, -0.498754], [-47.989322, -0.705722], [-47.897163, -0.552474], [-47.840546, -0.679886], [-47.70349, -0.534923], [-47.487638, -0.764604], [-47.443907, -0.588893], [-47.160609, -0.667422], [-47.16969, -0.776182], [-47.088272, -0.662312], [-47.057276, -0.805873]]], [[[-46.415942, -0.932222], [-46.411643, -0.970087], [-46.437021, -0.986082], [-46.415942, -0.932222]]], [[[-46.090328, -1.068593], [-46.06053, -1.094368], [-46.066208, -1.104784], [-46.090328, -1.068593]]], [[[-47.033167, -0.70786], [-47.023853, -0.691486], [-47.005058, -0.700323], [-47.033167, -0.70786]]], [[[-46.374138, -0.987214], [-46.374913, -1.011076], [-46.380828, -1.012994], [-46.374138, -0.987214]]], [[[-47.836915, -0.666395], [-47.841213, -0.657675], [-47.83305, -0.653774], [-47.836915, -0.666395]]], [[[-46.435704, -1.009207], [-46.450461, -1.009052], [-46.437249, -1.001111], [-46.435704, -1.009207]]], [[[-46.323167, -0.956256], [-46.322638, -0.944943], [-46.3154, -0.950014], [-46.323167, -0.956256]]], [[[-46.600328, -0.830136], [-46.606069, -0.825219], [-46.600921, -0.826208], [-46.600328, -0.830136]]], [[[-46.600713, -0.858223], [-46.606451, -0.853306], [-46.601308, -0.854295], [-46.600713, -0.858223]]], [[[-47.032222, -0.71799], [-47.042967, -0.72202], [-47.044168, -0.719306], [-47.032222, -0.71799]]], [[[-46.467967, -0.963936], [-46.474997, -0.96422], [-46.468828, -0.957717], [-46.467967, -0.963936]]], [[[-46.20639, -0.940794], [-46.202712, -0.936364], [-46.198958, -0.940309], [-46.20639, -0.940794]]], [[[-46.954245, -0.740374], [-46.951454, -0.73406], [-46.949257, -0.738724], [-46.954245, -0.740374]]], [[[-47.021708, -0.715428], [-47.016829, -0.713164], [-47.018746, -0.717506], [-47.021708, -0.715428]]], [[[-46.270059, -0.933488], [-46.265775, -0.93288], [-46.267082, -0.936436], [-46.270059, -0.933488]]]]}}, "AM": {"type": "Feature", "properties": {"sigla": "AM", "name": "Amazonas"}, "geometry": {"type": "Polygon", "coordinates": [[[-67.406873, 2.246621], [-67.096812, 1.733011], [-67.08759, 1.167322], [-66.856352, 1.230626], [-66.317916, 0.755435], [-65.584982, 1.009292], [-65.539922, 0.64926], [-65.328523, 0.931928], [-65.181275, 0.923526], [-65.102503, 1.157025], [-64.809914, 1.314744], [-64.745882, 1.225626], [-64.396853, 1.527208], [-64.337406, 1.363963], [-64.094647, 1.617491], [-63.995785, 1.979573], [-63.371834, 2.212058], [-63.14098, 2.172756], [-63.023254, 2.014976], [-62.705501, 1.940031], [-62.803914, 1.590666], [-62.445258, 0.977169], [-62.53248, 0.509141], [-62.18784, -0.330494], [-62.290344, -0.64633], [-62.509707, -0.75864], [-62.039147, -1.118076], [-61.896094, -1.395022], [-61.474144, -1.578632], [-61.618591, -1.394467], [-61.584703, -0.93669], [-61.46414, -0.664471], [-61.216365, -0.49975], [-60.920256, -0.555036], [-60.667481, -0.894188], [-60.309142, -0.724475], [-60.399423, -0.509759], [-60.037434, 0.263837], [-58.89489, 0.263852], [-58.871545, -0.342665], [-58.322768, -1.142963], [-58.162129, -1.229325], [-58.01703, -1.105819], [-57.959836, -1.40124], [-57.392176, -1.722738], [-57.16439, -1.720534], [-57.036699, -1.911216], [-56.734026, -2.021675], [-56.678565, -2.212225], [-56.098136, -2.026721], [-56.46509, -2.422775], [-58.262031, -6.468555], [-58.477949, -6.699242], [-58.136365, -7.356093], [-58.382425, -7.838707], [-58.286495, -8.128132], [-58.394898, -8.779819], [-61.582423, -8.79831], [-61.712737, -8.687474], [-61.984687, -8.878228], [-62.844524, -7.986158], [-63.620267, -7.968921], [-63.77299, -8.320355], [-63.943608, -8.330811], [-63.924056, -8.575147], [-64.13036, -8.721781], [-64.148942, -8.958555], [-64.838837, -8.993728], [-65.097373, -9.43213], [-65.246189, -9.257276], [-65.446554, -9.31599], [-65.434254, -9.465947], [-65.596321, -9.413476], [-65.79108, -9.585253], [-65.969866, -9.412766], [-66.408458, -9.406552], [-66.50022, -9.633167], [-66.805966, -9.814127], [-70.368997, -8.141024], [-72.658816, -7.624607], [-73.803699, -7.111057], [-73.644775, -6.761425], [-73.137127, -6.497262], [-73.236244, -6.03117], [-72.96166, -5.653915], [-72.814452, -5.109594], [-71.882947, -4.516117], [-70.942851, -4.385059], [-70.652803, -4.126768], [-70.325613, -4.14608], [-70.198758, -4.365906], [-69.963656, -4.300192], [-69.395245, -1.132138], [-69.625743, -0.749224], [-69.614233, -0.505595], [-70.05706, -0.186323], [-70.042718, 0.559422], [-69.480791, 0.735938], [-69.358015, 0.612602], [-69.114365, 0.650391], [-69.264789, 1.064718], [-69.843846, 1.085633], [-69.841504, 1.720918], [-68.156176, 1.73211], [-68.266269, 1.82776], [-68.207987, 1.962003], [-67.940565, 1.831186], [-67.406873, 2.246621]]]}}, "RO": {"type": "Feature", "properties": {"sigla": "RO", "name": "Rondônia"}, "geometry": {"type": "MultiPolygon", "coordinates": [[[[-66.458886, -9.87524], [-66.805966, -9.814127], [-66.50022, -9.633167], [-66.408458, -9.406552], [-65.969866, -9.412766], [-65.79108, -9.585253], [-65.596321, -9.413476], [-65.434254, -9.465947], [-65.446554, -9.31599], [-65.246189, -9.257276], [-65.097373, -9.43213], [-64.838837, -8.993728], [-64.142924, -8.953151], [-64.142558, -8.742652], [-63.924056, -8.575147], [-63.943608, -8.330811], [-63.77299, -8.320355], [-63.620267, -7.968921], [-62.866087, -7.975496], [-62.525603, -8.382677], [-62.366551, -8.389222], [-62.340551, -8.602451], [-62.187856, -8.590182], [-62.124437, -8.801291], [-61.905349, -8.874129], [-61.712737, -8.687474], [-61.468111, -8.917145], [-61.525876, -9.243674], [-61.632006, -9.266243], [-61.477057, -9.626913], [-61.59965, -10.154439], [-61.461237, -10.41952], [-61.549712, -10.985703], [-60.459516, -10.989463], [-60.347429, -11.108644], [-59.986314, -11.11412], [-59.920097, -11.397613], [-60.114345, -11.591064], [-60.108231, -11.839182], [-59.773813, -12.340553], [-60.068196, -12.615595], [-60.078571, -12.880736], [-60.282449, -13.080147], [-60.387376, -13.454285], [-60.70778, -13.692483], [-61.014275, -13.487077], [-61.840376, -13.54837], [-62.169835, -13.113468], [-62.778397, -13.009093], [-63.15717, -12.613427], [-63.294905, -12.681404], [-63.785671, -12.427493], [-64.290809, -12.500246], [-64.707966, -12.086389], [-64.757142, -12.155758], [-64.837946, -12.010891], [-65.031394, -11.994531], [-65.0851, -11.712257], [-65.260048, -11.706421], [-65.211262, -11.530012], [-65.360678, -11.250879], [-65.250873, -10.986505], [-65.428905, -10.480558], [-65.288236, -10.219427], [-65.374165, -9.698908], [-65.558636, -9.843299], [-65.773854, -9.734197], [-66.458886, -9.87524]]], [[[-66.458886, -9.87524], [-66.454072, -9.877268], [-66.456774, -9.878479], [-66.458886, -9.87524]]]]}}, "MT": {"type": "Feature", "properties": {"sigla": "MT", "name": "Mato Grosso"}, "geometry": {"type": "MultiPolygon", "coordinates": [[[[-60.360833, -13.299324], [-60.085994, -12.8983], [-60.068196, -12.615595], [-59.773813, -12.340553], [-60.108231, -11.839182], [-60.114345, -11.591064], [-59.920097, -11.397613], [-59.976238, -11.121993], [-60.347429, -11.108644], [-60.459516, -10.989463], [-61.549712, -10.985703], [-61.461237, -10.41952], [-61.59965, -10.154439], [-61.477057, -9.626913], [-61.632006, -9.266243], [-61.525876, -9.243674], [-61.468111, -8.917145], [-61.582423, -8.79831], [-58.415355, -8.792461], [-58.286495, -8.128132], [-58.382425, -7.838707], [-58.137919, -7.34866], [-57.642751, -8.213293], [-57.592418, -8.756092], [-57.192341, -8.929666], [-56.760595, -9.404609], [-50.224346, -9.840752], [-50.602989, -10.660528], [-50.738781, -11.43495], [-50.617789, -12.428571], [-50.706022, -12.609279], [-50.501768, -12.88391], [-50.871321, -13.73266], [-50.833177, -14.089412], [-51.085531, -14.917279], [-51.535482, -15.069251], [-51.87912, -15.824951], [-52.252232, -15.892651], [-52.681097, -16.303429], [-52.635262, -16.551188], [-53.010827, -16.85757], [-53.218139, -17.298858], [-53.246376, -17.690234], [-53.071484, -18.039018], [-53.948407, -17.922976], [-53.855399, -17.702269], [-53.705649, -17.661944], [-53.70815, -17.227724], [-54.084184, -17.618589], [-54.335071, -17.661278], [-54.581152, -17.467562], [-55.126737, -17.652278], [-56.112591, -17.166756], [-56.442799, -17.330273], [-56.733322, -17.309422], [-57.04438, -17.729882], [-57.451931, -17.902203], [-57.727517, -17.529311], [-58.042741, -17.492183], [-58.394895, -17.183657], [-58.469858, -16.703149], [-58.320661, -16.264235], [-60.171006, -16.265216], [-60.237945, -15.473381], [-60.564259, -15.108196], [-60.243662, -15.0963], [-60.271537, -14.619837], [-60.48944, -14.188363], [-60.381385, -13.986968], [-60.466579, -13.795243], [-60.716263, -13.68181], [-60.387376, -13.454285], [-60.360833, -13.299324]]], [[[-60.362687, -13.296129], [-60.360833, -13.299324], [-60.36443, -13.299534], [-60.362687, -13.296129]]]]}}};
+    const CTR_CEPLAC = {"BA": [-12.477, -41.725, 6], "ES": [-19.586, -40.67, 7], "PA": [-3.98, -53.073, 5], "AM": [-4.173, -64.706, 5], "RO": [-10.908, -62.843, 6], "MT": [-12.948, -55.913, 5]};
+    const UFS_CEPLAC = {"BA": "Bahia", "ES": "Espírito Santo", "PA": "Pará", "AM": "Amazonas", "RO": "Rondônia", "MT": "Mato Grosso"};
+
+    const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRggqUMI4G6hjCR-MxH1sDRfOUmyFz1_tFj2wKvmNST14IIRXGHS5VVx7vztA9xuoWLMP0cBZPXNbNN/pub?gid=1469469620&single=true&output=csv';
+
+    // ⚠️ TROCAR: publicar as abas LOG_1144 e LOG_2303 na web (Arquivo > Compartilhar >
+    // Publicar na Web > selecionar a aba > CSV) e colar os links reais aqui. Enquanto
+    // estiver com o valor placeholder, a seção de Detalhamento Completo fica vazia
+    // (sem quebrar o resto do painel).
+    const LOG_1144_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRggqUMI4G6hjCR-MxH1sDRfOUmyFz1_tFj2wKvmNST14IIRXGHS5VVx7vztA9xuoWLMP0cBZPXNbNN/pub?gid=706801047&single=true&output=csv';
+    const LOG_2303_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRggqUMI4G6hjCR-MxH1sDRfOUmyFz1_tFj2wKvmNST14IIRXGHS5VVx7vztA9xuoWLMP0cBZPXNbNN/pub?gid=714596000&single=true&output=csv';
+    let LOG_ROWS = []; // linhas combinadas de LOG_1144 + LOG_2303, cada uma com campo _programa
+
+    let RAW_DATA = {};
+    let usandoFallback = true;
+    let dadosCarregados = false;
+    let FILTERED_DATA = {};
+    let chartPieInstance = null;
+    let chartMetaPPAInstance = null;
+    let chartComparativoAnoInstance = null;
+
+    window.addEventListener('DOMContentLoaded', () => {
+      // cada parte isolada: se uma biblioteca externa falhar, o resto do painel continua carregando
+      try { if (window.Chart) inicializarGraficos(); } catch (e) { console.warn('Gráficos indisponíveis:', e); }
+      selecionarAba('todos', false); // aba/seções já nascem no padrão Consolidado/Ambos
+      carregarDadosGoogleSheets();
+      try { if (window.L) initMapaPainel(); } catch (e) { console.warn('Mapa indisponível:', e); }
+      carregarLogsDetalhados();
+    });
+
+    const REGIONAL_UF_PAINEL = { COBES: ['BA', 'ES'], COPAM: ['PA', 'AM'], COROM: ['RO', 'MT'] };
+    let mapaPainelLeaflet = null;
+    let camadasMapaPainel = {};
+
+    function initMapaPainel() {
+      mapaPainelLeaflet = L.map('mapa-painel', { zoomControl: false, attributionControl: false }).setView([-9, -50], 4);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapaPainelLeaflet);
+      Object.entries(GEO_CEPLAC).forEach(([sigla, feat]) => {
+        const lyr = L.geoJSON(feat, { style: { fillColor: '#a5d6a7', weight: 1, color: '#fff', fillOpacity: 0.75 } });
+        lyr.bindTooltip('<b>' + (UFS_CEPLAC[sigla] || sigla) + '</b>', { sticky: true });
+        lyr.addTo(mapaPainelLeaflet);
+        camadasMapaPainel[sigla] = lyr;
+      });
+      atualizarMapaPainel();
+      setTimeout(() => { if (mapaPainelLeaflet) mapaPainelLeaflet.invalidateSize(); }, 300);
+    }
+
+    function atualizarMapaPainel() {
+      if (!mapaPainelLeaflet) return;
+      mapaPainelLeaflet.invalidateSize();
+      const regional = document.getElementById('f-regional').value;
+      const ufsAlvo = regional === 'todos' ? Object.keys(UFS_CEPLAC) : (REGIONAL_UF_PAINEL[regional] || []);
+      const grupo = L.featureGroup();
+      Object.entries(camadasMapaPainel).forEach(([sigla, lyr]) => {
+        if (ufsAlvo.indexOf(sigla) !== -1) {
+          lyr.setStyle({ fillColor: '#f39c12', weight: 3, color: '#1f3a29', fillOpacity: 0.75 });
+          lyr.bringToFront();
+          grupo.addLayer(lyr);
+        } else {
+          lyr.setStyle({ fillColor: '#a5d6a7', weight: 1, color: '#fff', fillOpacity: 0.75 });
+        }
+      });
+      try { mapaPainelLeaflet.fitBounds(grupo.getBounds(), { padding: [25, 25] }); } catch (e) {}
+    }
+
+
+    function toggleDetalhe() {
+      const el = document.getElementById('collapsible-detalhe');
+      el.classList.toggle('active');
+    }
+
+    // Busca acento-insensível, mesmo padrão usado no Form1144/Form2303
+    const norm = (s) => (s ?? '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+    /** Carrega LOG_1144 e LOG_2303 (colunas cruas, não par chave/valor) e junta em LOG_ROWS */
+    function carregarLogsDetalhados() {
+      const fontes = [
+        { url: LOG_1144_CSV_URL, programa: '1144' },
+        { url: LOG_2303_CSV_URL, programa: '2303' }
+      ].filter(f => f.url && !f.url.startsWith('TROCAR_'));
+
+      if (!fontes.length) {
+        document.getElementById('detalhe-contagem').textContent = '(publique LOG_1144/LOG_2303 como CSV e configure os links no código)';
+        return;
+      }
+
+      Promise.all(fontes.map(f =>
+        fetch(f.url)
+          .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+          .then(text => {
+            const linhas = text.split(/\r?\n/).filter(l => l.trim());
+            if (!linhas.length) return [];
+            const cab = parseLinhaCSV(linhas[0]).map(h => h.trim().toUpperCase());
+            return linhas.slice(1).map(linha => {
+              const cols = parseLinhaCSV(linha);
+              const obj = { _programa: f.programa };
+              cab.forEach((h, i) => obj[h] = (cols[i] || '').trim());
+              return obj;
+            });
+          })
+          .catch(err => { console.warn('Falha ao carregar log ' + f.programa + ':', err); return []; })
+      )).then(resultados => {
+        LOG_ROWS = resultados.flat().filter(l => (l.STATUS || '').toUpperCase() !== 'CANCELADO');
+        popularFiltroPeriodoDetalhe();
+        renderDetalhado();
+      });
+    }
+
+    function popularFiltroPeriodoDetalhe() {
+      const select = document.getElementById('detalhe-f-periodo');
+      const periodos = [...new Set(LOG_ROWS.map(l => l.PERIODO).filter(Boolean))].sort().reverse();
+      select.innerHTML = '<option value="todos">Todos</option>' + periodos.map(p => '<option value="' + esc(p) + '">' + esc(p) + '</option>').join('');
+    }
+
+    function limparFiltrosDetalhe() {
+      document.getElementById('detalhe-f-periodo').value = 'todos';
+      document.getElementById('detalhe-f-programa').value = 'todos';
+      document.getElementById('detalhe-f-regional').value = 'todos';
+      document.getElementById('detalhe-f-uf').value = 'todos';
+      document.getElementById('busca-detalhe').value = '';
+      renderDetalhado();
+    }
+
+    function renderDetalhado() {
+      const corpo = document.getElementById('detalhe-corpo');
+      const contagem = document.getElementById('detalhe-contagem');
+      if (!corpo) return;
+
+      const periodo = document.getElementById('detalhe-f-periodo').value;
+      const programa = document.getElementById('detalhe-f-programa').value;
+      const regional = document.getElementById('detalhe-f-regional').value;
+      const uf = document.getElementById('detalhe-f-uf').value;
+      const termoBusca = norm(document.getElementById('busca-detalhe') ? document.getElementById('busca-detalhe').value : '');
+
+      const filtradas = LOG_ROWS.filter(l => {
+        if (periodo !== 'todos' && l.PERIODO !== periodo) return false;
+        if (programa !== 'todos' && l._programa !== programa) return false;
+        if (regional !== 'todos' && l.REGIONAL !== regional) return false;
+        if (uf !== 'todos' && l.UF !== uf) return false;
+        if (termoBusca) {
+          const alvo = norm([l.ITEM, l.TIPO, l.UF, l.DATA, l.RESPONSAVEL, l.OBSERVACOES, l.REGIONAL].join(' '));
+          if (!alvo.includes(termoBusca)) return false;
+        }
+        return true;
+      });
+
+      contagem.textContent = '(' + filtradas.length + ' lançamento(s))';
+
+      const linhas = filtradas
+        .slice()
+        .sort((a, b) => (a.DATA < b.DATA ? 1 : -1))
+        .map(l => '<tr>' +
+          '<td>' + esc(l.DATA || '—') + '</td>' +
+          '<td>' + esc(l._programa) + '</td>' +
+          '<td>' + esc(l.REGIONAL || '—') + '</td>' +
+          '<td>' + esc(l.UF || '—') + '</td>' +
+          '<td style="text-align:left;">' + esc(l.ITEM || '—') + '</td>' +
+          '<td>' + esc(l.TIPO || 'Registro') + '</td>' +
+          '<td style="font-weight:700;">' + esc(l.QUANTIDADE || '0') + '</td>' +
+          '<td style="text-align:left;">' + esc(l.RESPONSAVEL || '') + (l.OBSERVACOES ? ' — ' + esc(l.OBSERVACOES) : '') + '</td>' +
+          '</tr>').join('');
+
+      corpo.innerHTML = linhas || '<tr><td colspan="8" style="padding:14px; text-align:center; color:var(--text-muted);">' +
+        (LOG_ROWS.length ? 'Nenhum lançamento encontrado para esse filtro/busca.' : 'Nenhum dado carregado ainda (confira os links de LOG_1144/LOG_2303).') + '</td></tr>';
+    }
+
+    // escapa texto vindo da planilha antes de montar HTML
+    const esc = v => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+    function parseLinhaCSV(linha) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < linha.length; i++) {
+        const c = linha[i];
+        if (c === '"') { inQuotes = !inQuotes; }
+        else if (c === ',' && !inQuotes) { result.push(cur); cur = ''; }
+        else { cur += c; }
+      }
+      result.push(cur);
+      return result;
+    }
+
+    function parseNumeroBR(raw) {
+      if (raw === undefined || raw === null) return NaN;
+      let s = String(raw).trim().replace(/[R$\s"]/g, '');
+      if (!s) return NaN;
+      if (/,\d{1,2}$/.test(s)) { s = s.replace(/\./g, '').replace(',', '.'); }
+      else { s = s.replace(/,/g, ''); }
+      // só é número se o texto INTEIRO for numérico — senão "2026-1" virava 2026 e "03/10/2026 18:07" virava 3
+      if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
+      return parseFloat(s);
+    }
+
+    function atualizarStatusDados(status, detalhe) {
+      const el = document.getElementById('data-status');
+      if (!el) return;
+      const agora = new Date().toLocaleString('pt-BR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
+      if (status === 'ok') {
+        const ultimaAtualizacaoPlanilha = RAW_DATA['meta_ultima_atualizacao'] || RAW_DATA['meta_periodo'] || '';
+        el.innerHTML = `Dados carregados da planilha (PAINEL_DADOS) · verificado ${agora}` + (ultimaAtualizacaoPlanilha ? ` · última atualização na planilha: ${ultimaAtualizacaoPlanilha}` : '');
+        el.style.color = 'var(--text-muted)';
+      } else {
+        el.innerHTML = `⚠ Não foi possível carregar dados da planilha — os campos abaixo aparecem como "—" até a conexão ser restabelecida${detalhe ? ' (' + detalhe + ')' : ''}`;
+        el.style.color = '#9a031e';
+      }
+    }
+
+    function carregarDadosGoogleSheets() {
+      fetch(SHEET_CSV_URL)
+        .then(response => { if (!response.ok) throw new Error('HTTP ' + response.status); return response.text(); })
+        .then(csvText => {
+          const linhas = csvText.split(/\r?\n/);
+          let algumValorLido = false;
+          linhas.forEach((linha, idx) => {
+            if (!linha.trim()) return;
+            const cols = parseLinhaCSV(linha);
+            if (cols.length >= 2) {
+              const chave = cols[0].trim();
+              if (!chave || chave.toUpperCase() === 'CHAVE') return;
+              const numero = parseNumeroBR(cols[1]);
+              RAW_DATA[chave] = !isNaN(numero) ? numero : cols[1].trim();
+              algumValorLido = true;
+            }
+          });
+          dadosCarregados = algumValorLido;
+          usandoFallback = !algumValorLido;
+          atualizarStatusDados(algumValorLido ? 'ok' : 'erro', algumValorLido ? null : 'planilha sem linhas reconhecidas');
+          aplicarFiltros();
+        })
+        .catch(err => {
+          usandoFallback = true;
+          dadosCarregados = false;
+          console.warn('Falha ao carregar PAINEL_DADOS:', err);
+          atualizarStatusDados('erro', err.message);
+          aplicarFiltros();
+        });
+    }
+
+    function alterarProgramaPeloFiltro() {
+      const prog = document.getElementById("f-programa").value;
+      selecionarAba(prog, false);
+    }
+
+    function selecionarAba(prog, atualizarSelect = true) {
+      if (atualizarSelect) { document.getElementById("f-programa").value = prog; }
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+      if (prog === '1144') document.getElementById('btn-tab-1144').classList.add('active');
+      else if (prog === '2303') document.getElementById('btn-tab-2303').classList.add('active');
+      else document.getElementById('btn-tab-todos').classList.add('active');
+
+      const sec1144 = document.getElementById('sec-1144');
+      const sec2303 = document.getElementById('sec-2303');
+      const banner = document.getElementById('banner-aba-ativa');
+
+      if (prog === '1144') { sec1144.style.display = 'block'; sec2303.style.display = 'none'; banner.style.display = 'none'; }
+      else if (prog === '2303') { sec1144.style.display = 'none'; sec2303.style.display = 'block'; banner.style.display = 'none'; }
+      else {
+        sec1144.style.display = 'block';
+        sec2303.style.display = 'block';
+        banner.innerText = '📊 Exibindo consolidado: Programa 1144 (ATER/Difusão) + Programa 2303 (Pesquisa)';
+        banner.style.display = 'block';
+      }
+      aplicarFiltros();
+    }
+
+    function aplicarFiltros() {
+      const ano = document.getElementById("f-ano").value;
+      const bioma = document.getElementById("f-bioma").value;
+      const programa = document.getElementById("f-programa").value;
+      const regional = document.getElementById("f-regional").value;
+
+      FILTERED_DATA = {};
+      function n(chave) { const v = RAW_DATA[chave]; return (typeof v === 'number' && !isNaN(v)) ? v : null; }
+
+      if (ano === "2025") {
+        FILTERED_DATA.kpi_prod_cobes = n('ref_prod_cobes_2025');
+        FILTERED_DATA.kpi_prod_copam = n('ref_prod_copam_2025');
+        FILTERED_DATA.kpi_prod_corom = n('ref_prod_corom_2025');
+        FILTERED_DATA.kpi_evt_cobes  = n('ref_evt_cobes_2025');
+        FILTERED_DATA.kpi_evt_copam  = n('ref_evt_copam_2025');
+        FILTERED_DATA.kpi_evt_corom  = null;
+        FILTERED_DATA.kpi_tech_cobes = null;
+        FILTERED_DATA.kpi_tech_copam = null;
+        FILTERED_DATA.kpi_tech_corom = null;
+      } else if (ano === "2026") {
+        FILTERED_DATA.kpi_prod_cobes = n('kpi_prod_cobes');
+        FILTERED_DATA.kpi_prod_copam = n('kpi_prod_copam');
+        FILTERED_DATA.kpi_prod_corom = n('kpi_prod_corom');
+        FILTERED_DATA.kpi_evt_cobes  = n('kpi_evt_cobes');
+        FILTERED_DATA.kpi_evt_copam  = n('kpi_evt_copam');
+        FILTERED_DATA.kpi_evt_corom  = n('kpi_evt_corom');
+        FILTERED_DATA.kpi_tech_cobes = n('kpi_tech_trab_cobes');
+        FILTERED_DATA.kpi_tech_copam = n('kpi_tech_dev_copam');
+        FILTERED_DATA.kpi_tech_corom = n('kpi_tech_dev_corom');
+      } else {
+        FILTERED_DATA.kpi_prod_cobes = somaOuNull(n('ref_prod_cobes_2025'), n('kpi_prod_cobes'));
+        FILTERED_DATA.kpi_prod_copam = somaOuNull(n('ref_prod_copam_2025'), n('kpi_prod_copam'));
+        FILTERED_DATA.kpi_prod_corom = somaOuNull(n('ref_prod_corom_2025'), n('kpi_prod_corom'));
+        FILTERED_DATA.kpi_evt_cobes  = n('kpi_evt_cobes');
+        FILTERED_DATA.kpi_evt_copam  = n('kpi_evt_copam');
+        FILTERED_DATA.kpi_evt_corom  = n('kpi_evt_corom');
+        FILTERED_DATA.kpi_tech_cobes = n('kpi_tech_trab_cobes');
+        FILTERED_DATA.kpi_tech_copam = n('kpi_tech_dev_copam');
+        FILTERED_DATA.kpi_tech_corom = n('kpi_tech_dev_corom');
+      }
+
+      FILTERED_DATA.meta_ppa_cobes = n('meta_ppa_prod_cobes');
+      FILTERED_DATA.meta_ppa_copam = n('meta_ppa_prod_copam');
+      FILTERED_DATA.meta_ppa_corom = n('meta_ppa_prod_corom');
+      FILTERED_DATA.ref_prod_cobes_2025 = n('ref_prod_cobes_2025');
+
+      if (regional !== "todos") {
+        if (regional !== "COBES") { FILTERED_DATA.kpi_prod_cobes = null; FILTERED_DATA.kpi_tech_cobes = null; FILTERED_DATA.kpi_evt_cobes = null; }
+        if (regional !== "COPAM") { FILTERED_DATA.kpi_prod_copam = null; FILTERED_DATA.kpi_evt_copam = null; FILTERED_DATA.kpi_tech_copam = null; }
+        if (regional !== "COROM") { FILTERED_DATA.kpi_prod_corom = null; FILTERED_DATA.kpi_evt_corom = null; FILTERED_DATA.kpi_tech_corom = null; }
+      }
+
+      if (bioma === "Mata Atlântica") {
+        FILTERED_DATA.kpi_prod_copam = null;
+        FILTERED_DATA.kpi_prod_corom = null;
+        FILTERED_DATA.kpi_evt_copam = null;
+        FILTERED_DATA.kpi_evt_corom = null;
+        FILTERED_DATA.kpi_tech_copam = null;
+        FILTERED_DATA.kpi_tech_corom = null;
+      } else if (bioma === "Floresta Amazônica") {
+        FILTERED_DATA.kpi_prod_cobes = null;
+        FILTERED_DATA.kpi_tech_cobes = null;
+        FILTERED_DATA.kpi_evt_cobes = null;
+      }
+
+      if (programa === "2303") {
+        FILTERED_DATA.kpi_prod_cobes = null;
+        FILTERED_DATA.kpi_prod_copam = null;
+        FILTERED_DATA.kpi_prod_corom = null;
+        FILTERED_DATA.kpi_evt_cobes = null;
+        FILTERED_DATA.kpi_evt_copam = null;
+        FILTERED_DATA.kpi_evt_corom = null;
+      } else if (programa === "1144") {
+        FILTERED_DATA.kpi_tech_cobes = null;
+        FILTERED_DATA.kpi_tech_copam = null;
+        FILTERED_DATA.kpi_tech_corom = null;
+      }
+
+      FILTERED_DATA.kpi_prod_total = somaIgnorandoNulos(FILTERED_DATA.kpi_prod_cobes, FILTERED_DATA.kpi_prod_copam, FILTERED_DATA.kpi_prod_corom);
+      FILTERED_DATA.kpi_evt_total  = somaIgnorandoNulos(FILTERED_DATA.kpi_evt_cobes, FILTERED_DATA.kpi_evt_copam, FILTERED_DATA.kpi_evt_corom);
+      FILTERED_DATA.kpi_tech_total = somaIgnorandoNulos(FILTERED_DATA.kpi_tech_cobes, FILTERED_DATA.kpi_tech_copam, FILTERED_DATA.kpi_tech_corom);
+
+      const cobertura = calcularBiomasEstados(regional, bioma);
+      FILTERED_DATA.biomas_cobertos = cobertura.biomas.size;
+      FILTERED_DATA.estados_atendidos = cobertura.estados.size;
+
+      gestaoVisibilidadeCards(regional);
+      atualizarInterface();
+      atualizarMapaPainel();
+      renderDetalhado();
+    }
+
+    function somaOuNull(a, b) { if (a === null && b === null) return null; return (a || 0) + (b || 0); }
+    function somaIgnorandoNulos(...vals) { const validos = vals.filter(v => v !== null && v !== undefined); return validos.length ? validos.reduce((a, b) => a + b, 0) : 0; }
+
+    const BIOMAS_POR_REGIONAL = { COBES: ['Mata Atlântica'], COPAM: ['Floresta Amazônica'], COROM: ['Floresta Amazônica', 'Cerrado'] };
+    const ESTADOS_POR_REGIONAL = { COBES: ['BA', 'ES'], COPAM: ['PA', 'AM'], COROM: ['RO', 'MT'] };
+
+    function calcularBiomasEstados(regional, bioma) {
+      let regionaisAtivas = ['COBES', 'COPAM', 'COROM'];
+      if (regional !== 'todos') regionaisAtivas = [regional];
+      if (bioma !== 'todos') { regionaisAtivas = regionaisAtivas.filter(r => BIOMAS_POR_REGIONAL[r].includes(bioma)); }
+      const biomas = new Set();
+      const estados = new Set();
+      regionaisAtivas.forEach(r => {
+        BIOMAS_POR_REGIONAL[r].forEach(b => biomas.add(b));
+        ESTADOS_POR_REGIONAL[r].forEach(e => estados.add(e));
+      });
+      return { biomas, estados };
+    }
+
+    function gestaoVisibilidadeCards(regional) {
+      const showCobes = (regional === "todos" || regional === "COBES");
+      const showCopam = (regional === "todos" || regional === "COPAM");
+      const showCorom = (regional === "todos" || regional === "COROM");
+      document.getElementById("card-cobes-1144").style.display = showCobes ? "block" : "none";
+      document.getElementById("card-copam-1144").style.display = showCopam ? "block" : "none";
+      document.getElementById("card-corom-1144").style.display = showCorom ? "block" : "none";
+      document.getElementById("card-cobes-2303").style.display = showCobes ? "block" : "none";
+      document.getElementById("card-copam-2303").style.display = showCopam ? "block" : "none";
+      document.getElementById("card-corom-2303").style.display = showCorom ? "block" : "none";
+    }
+
+    function fmtOuTraco(valor) { return (valor === null || valor === undefined || isNaN(valor)) ? '—' : valor.toLocaleString('pt-BR'); }
+
+    function atualizarInterface() {
+      document.getElementById("kpi-evt-top").innerText  = fmtOuTraco(FILTERED_DATA.kpi_evt_total);
+      document.getElementById("kpi-prod-top").innerText = fmtOuTraco(FILTERED_DATA.kpi_prod_total);
+      document.getElementById("kpi-tech-cobes-top").innerText = fmtOuTraco(FILTERED_DATA.kpi_tech_cobes);
+      document.getElementById("kpi-tech-copam-top").innerText = fmtOuTraco(FILTERED_DATA.kpi_tech_copam);
+      document.getElementById("kpi-biomas-top").innerText = FILTERED_DATA.biomas_cobertos;
+      document.getElementById("kpi-estados-top").innerText = FILTERED_DATA.estados_atendidos;
+      document.getElementById("val-evt-cobes").innerText  = fmtOuTraco(FILTERED_DATA.kpi_evt_cobes);
+      document.getElementById("val-prod-cobes").innerText = fmtOuTraco(FILTERED_DATA.kpi_prod_cobes);
+      document.getElementById("val-prod-copam").innerText = fmtOuTraco(FILTERED_DATA.kpi_prod_copam);
+      document.getElementById("val-evt-copam").innerText  = fmtOuTraco(FILTERED_DATA.kpi_evt_copam);
+      document.getElementById("val-prod-corom").innerText = fmtOuTraco(FILTERED_DATA.kpi_prod_corom);
+      document.getElementById("val-evt-corom").innerText  = fmtOuTraco(FILTERED_DATA.kpi_evt_corom);
+      document.getElementById("val-tech-cobes").innerText = fmtOuTraco(FILTERED_DATA.kpi_tech_cobes);
+      document.getElementById("val-tech-copam").innerText = fmtOuTraco(FILTERED_DATA.kpi_tech_copam);
+      document.getElementById("val-tech-corom").innerText = fmtOuTraco(FILTERED_DATA.kpi_tech_corom);
+      document.getElementById("ref-cobes-2025").innerText = fmtOuTraco(FILTERED_DATA.ref_prod_cobes_2025);
+      document.getElementById("meta-copam").innerText = fmtOuTraco(FILTERED_DATA.meta_ppa_copam);
+
+      const pctCopam = (FILTERED_DATA.meta_ppa_copam && FILTERED_DATA.kpi_prod_copam !== null) ? Math.min(Math.round((FILTERED_DATA.kpi_prod_copam / FILTERED_DATA.meta_ppa_copam) * 100), 100) : null;
+      document.getElementById("prog-copam").style.width = (pctCopam ?? 0) + "%";
+      document.getElementById("pct-copam").innerText = pctCopam !== null ? pctCopam + "%" : "—";
+
+      const pctCobes = (FILTERED_DATA.ref_prod_cobes_2025 && FILTERED_DATA.kpi_prod_cobes !== null) ? Math.min(Math.round((FILTERED_DATA.kpi_prod_cobes / FILTERED_DATA.ref_prod_cobes_2025) * 100), 100) : null;
+      document.getElementById("prog-cobes").style.width = (pctCobes ?? 0) + "%";
+      document.getElementById("pct-cobes").innerText = pctCobes !== null ? pctCobes + "%" : "—";
+
+
+      atualizarGraficos();
+      renderConsolidadoCard();
+      renderProgressoKPIs();
+    }
+
+    /** Barrinhas de progresso dos KPIs — meta_periodo_* vem do Planejamento (admin), soma as 3 regionais */
+    function barraProgressoMini(elId, realizado, planejado) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (!planejado || planejado <= 0) { el.innerHTML = ''; return; }
+      const pct = Math.round((realizado / planejado) * 100);
+      const largura = Math.min(pct, 100);
+      const acima = pct > 100 ? 'acima' : '';
+      el.innerHTML = `<div class="barra-fundo-mini"><div class="barra-preenchida-mini ${acima}" style="width:${largura}%;"></div></div>
+        <div class="pct-mini"><b>${pct}%</b> da meta do período</div>`;
+    }
+    function renderProgressoKPIs() {
+      const n = (chave) => { const v = RAW_DATA[chave]; return (typeof v === 'number' && !isNaN(v)) ? v : 0; };
+      const metaEvt = n('meta_periodo_evt_cobes') + n('meta_periodo_evt_copam') + n('meta_periodo_evt_corom');
+      const metaProd = n('meta_periodo_prod_cobes') + n('meta_periodo_prod_copam') + n('meta_periodo_prod_corom');
+      barraProgressoMini('kpi-evt-progresso', n('kpi_evt_cobes') + n('kpi_evt_copam') + n('kpi_evt_corom'), metaEvt);
+      barraProgressoMini('kpi-prod-progresso', n('kpi_prod_cobes') + n('kpi_prod_copam') + n('kpi_prod_corom'), metaProd);
+      barraProgressoMini('kpi-tech-cobes-progresso', n('kpi_tech_trab_cobes'), n('meta_periodo_trab_cobes'));
+      barraProgressoMini('kpi-tech-copam-progresso', n('kpi_tech_dev_copam'), n('meta_periodo_dev_copam'));
+    }
+
+    /** Card Consolidado — usa os mesmos dados confiáveis (RAW_DATA/PAINEL_DADOS) dos KPIs, não o CONSOLIDADO da planilha (fórmulas legadas desalinhadas com a estrutura atual da BD) */
+    const BIOMA_POR_REGIONAL_CARD = { COBES: 'Mata Atlântica', COPAM: 'Floresta Amazônica', COROM: 'Floresta Amaz./Cerrado' };
+    const UF_POR_REGIONAL_CARD = { COBES: 'BA · ES', COPAM: 'PA · AM', COROM: 'RO · MT' };
+    function linhaConsolidado1144(regional, evt, prod) {
+      const temDado = (evt || 0) > 0 || (prod || 0) > 0;
+      return `<tr><td>${regional}</td><td><span class="badge-uf">${UF_POR_REGIONAL_CARD[regional]}</span></td><td>${BIOMA_POR_REGIONAL_CARD[regional]}</td><td>${fmtOuTraco(evt)}</td><td>${fmtOuTraco(prod)}</td>
+        <td>${temDado ? '<span class="status-badge-ok">✅ Com dados</span>' : '<span class="status-badge-vazio">— Sem dados</span>'}</td></tr>`;
+    }
+    function linhaConsolidado2303(regional, trab, dev) {
+      const temDado = (trab || 0) > 0 || (dev || 0) > 0;
+      return `<tr><td>${regional}</td><td><span class="badge-uf">${UF_POR_REGIONAL_CARD[regional]}</span></td><td>${BIOMA_POR_REGIONAL_CARD[regional]}</td><td>${fmtOuTraco(trab)}</td><td>${fmtOuTraco(dev)}</td>
+        <td>${temDado ? '<span class="status-badge-ok">✅ Com dados</span>' : '<span class="status-badge-vazio">— Sem dados</span>'}</td></tr>`;
+    }
+    function renderConsolidadoCard() {
+      const el1144 = document.getElementById('consolidado-corpo-1144');
+      const el2303 = document.getElementById('consolidado-corpo-2303');
+      if (!el1144 || !el2303) return;
+
+      const n = (chave) => { const v = RAW_DATA[chave]; return (typeof v === 'number' && !isNaN(v)) ? v : 0; };
+      const totalEvt = n('kpi_evt_cobes') + n('kpi_evt_copam') + n('kpi_evt_corom');
+      const totalProd = n('kpi_prod_cobes') + n('kpi_prod_copam') + n('kpi_prod_corom');
+      el1144.innerHTML =
+        linhaConsolidado1144('COBES', n('kpi_evt_cobes'), n('kpi_prod_cobes')) +
+        linhaConsolidado1144('COPAM', n('kpi_evt_copam'), n('kpi_prod_copam')) +
+        linhaConsolidado1144('COROM', n('kpi_evt_corom'), n('kpi_prod_corom')) +
+        `<tr class="total-row-card"><td>TOTAL CEPLAC</td><td>—</td><td>Multi-bioma</td><td>${fmtOuTraco(totalEvt)}</td><td>${fmtOuTraco(totalProd)}</td><td></td></tr>`;
+
+      const totalTrab = n('kpi_tech_trab_cobes') + n('kpi_tech_trab_copam') + n('kpi_tech_trab_corom');
+      const totalDev = n('kpi_tech_dev_cobes') + n('kpi_tech_dev_copam') + n('kpi_tech_dev_corom');
+      el2303.innerHTML =
+        linhaConsolidado2303('COBES', n('kpi_tech_trab_cobes'), n('kpi_tech_dev_cobes')) +
+        linhaConsolidado2303('COPAM', n('kpi_tech_trab_copam'), n('kpi_tech_dev_copam')) +
+        linhaConsolidado2303('COROM', n('kpi_tech_trab_corom'), n('kpi_tech_dev_corom')) +
+        `<tr class="total-row-card"><td>TOTAL CEPLAC</td><td>—</td><td>Multi-bioma</td><td>${fmtOuTraco(totalTrab)}</td><td>${fmtOuTraco(totalDev)}</td><td></td></tr>`;
+
+      const elPeriodo = document.getElementById('consolidado-periodo');
+      if (elPeriodo && RAW_DATA['meta_periodo']) elPeriodo.textContent = RAW_DATA['meta_periodo'];
+    }
+
+    function n2(chave) { const v = RAW_DATA[chave]; return (typeof v === 'number' && !isNaN(v)) ? v : null; }
+
+    function inicializarGraficos() {
+      const ctxPie = document.getElementById('chartProgramas').getContext('2d');
+      chartPieInstance = new Chart(ctxPie, {
+        type: 'doughnut',
+        data: { labels: ['Prog. 1144 (ATER)', 'Prog. 2303 (Pesquisa)'], datasets: [{ data: [0, 0], backgroundColor: ['#1b4d3e', '#d97706'], borderWidth: 2, borderColor: '#ffffff' }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 11, family: 'Inter' } } } } }
+      });
+
+      const ctxMeta = document.getElementById('chartMetaPPA').getContext('2d');
+      chartMetaPPAInstance = new Chart(ctxMeta, {
+        type: 'bar',
+        data: {
+          labels: ['COBES', 'COPAM', 'COROM'],
+          datasets: [
+            { label: 'Realizado', data: [0, 0, 0], backgroundColor: '#1b4d3e', borderRadius: 4 },
+            { label: 'Meta PPA 2024/27', data: [0, 0, 0], backgroundColor: '#e5e0d8', borderRadius: 4 }
+          ]
+        },
+        options: {
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { font: { size: 10, family: 'Inter' } } } },
+          scales: { x: { beginAtZero: true, grid: { color: '#f0ece1' }, ticks: { callback: v => v.toLocaleString('pt-BR') } }, y: { grid: { display: false } } }
+        }
+      });
+
+      const ctxComp = document.getElementById('chartComparativoAno').getContext('2d');
+      chartComparativoAnoInstance = new Chart(ctxComp, {
+        type: 'bar',
+        data: {
+          labels: ['COBES', 'COPAM', 'COROM'],
+          datasets: [
+            { label: '2025 (referência)', data: [0, 0, 0], backgroundColor: '#e5e0d8', borderRadius: 4 },
+            { label: '2026 (atual)', data: [0, 0, 0], backgroundColor: '#2d6a4f', borderRadius: 4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom', labels: { font: { size: 10, family: 'Inter' } } } },
+          scales: { y: { beginAtZero: true, grid: { color: '#f0ece1' }, ticks: { callback: v => v.toLocaleString('pt-BR') } }, x: { grid: { display: false } } }
+        }
+      });
+    }
+
+    function atualizarGraficos() {
+      if (chartPieInstance) {
+        chartPieInstance.data.datasets[0].data = [FILTERED_DATA.kpi_prod_total, FILTERED_DATA.kpi_tech_total];
+        chartPieInstance.update();
+      }
+      if (chartMetaPPAInstance) {
+        chartMetaPPAInstance.data.datasets[0].data = [FILTERED_DATA.kpi_prod_cobes || 0, FILTERED_DATA.kpi_prod_copam || 0, FILTERED_DATA.kpi_prod_corom || 0];
+        chartMetaPPAInstance.data.datasets[1].data = [FILTERED_DATA.meta_ppa_cobes || 0, FILTERED_DATA.meta_ppa_copam || 0, FILTERED_DATA.meta_ppa_corom || 0];
+        chartMetaPPAInstance.update();
+      }
+      if (chartComparativoAnoInstance) {
+        const n = (chave) => { const v = RAW_DATA[chave]; return (typeof v === 'number' && !isNaN(v)) ? v : 0; };
+        chartComparativoAnoInstance.data.datasets[0].data = [n('ref_prod_cobes_2025'), n('ref_prod_copam_2025'), n('ref_prod_corom_2025')];
+        chartComparativoAnoInstance.data.datasets[1].data = [n('kpi_prod_cobes'), n('kpi_prod_copam'), n('kpi_prod_corom')];
+        chartComparativoAnoInstance.update();
+      }
+    }
+
+    const REGIONAL_POR_UF_PAINEL = { BA: 'COBES', ES: 'COBES', PA: 'COPAM', AM: 'COPAM', RO: 'COROM', MT: 'COROM' };
+
+    /** UF escolhida primeiro -> preenche a Unidade/Regional sozinha (continua editável direto, se preferir).
+     * O painel só tem dado agregado por Regional, então escolher uma UF filtra pela Regional correspondente. */
+    function aoSelecionarUFRapidaPainel() {
+      const uf = document.getElementById('f-uf').value;
+      if (uf !== 'todos') {
+        document.getElementById('f-regional').value = REGIONAL_POR_UF_PAINEL[uf];
+      }
+      aplicarFiltros();
+    }
+
+    function limparFiltros() {
+      document.getElementById("f-ano").value = "2026";
+      document.getElementById("f-bioma").value = "todos";
+      document.getElementById("f-uf").value = "todos";
+      document.getElementById("f-regional").value = "todos";
+      selecionarAba("todos");
+    }
+  </script>
+</body>
+</html>
